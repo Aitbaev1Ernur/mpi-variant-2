@@ -1,6 +1,14 @@
 
 
-function runTask(id, input) {
+function randomInteger(min = -9, max = 9) {
+    return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function randomDecimal() {
+    return randomInteger(-9, 8) + 0.5;
+}
+
+function solveTask(id, input, randomize = false) {
     const rows = input.trim().split(/\r?\n/).map(line => {
         line = line.trim();
         return line && line !== "—" && line !== "-" ? line.split(/\s+/) : [];
@@ -15,15 +23,19 @@ function runTask(id, input) {
         if (!ok) throw new Error(message);
     }
 
-    function read(rank, integer = false) {
-        const token = rows[rank][positions[rank]++];
+    function read(rank, integer = false, generate = integer ? randomInteger : randomDecimal) {
+        const position = positions[rank]++;
+        const token = rows[rank][position];
         const value = Number(token?.replace(",", "."));
         const pattern = integer ? /^[+-]?\d+$/ : /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i;
         check(token && pattern.test(token) && Number.isFinite(value) &&
               (!integer || (value >= -2147483648 && value <= 2147483647)),
               "Ранг " + rank + " · орын " + positions[rank] + ". Мына мәнді енгізіңіз: " +
               (integer ? "бүтін сан." : "сан."));
-        return value;
+        if (!randomize || !generate) return value;
+        const generated = generate();
+        rows[rank][position] = String(generated);
+        return generated;
     }
 
     function vector(rank, count, integer = false) {
@@ -38,7 +50,7 @@ function runTask(id, input) {
 
     function selected() {
         const active = ranks.filter(rank => {
-            const flag = read(rank, true);
+            const flag = read(rank, true, null);
             check(flag === 0 || flag === 1, "Ранг " + rank + ". N мәні 0 немесе 1 болуы керек.");
             return flag === 1;
         });
@@ -59,7 +71,7 @@ function runTask(id, input) {
             break;
         case 5:
             perRank(rank => {
-                const n = read(rank, true);
+                const n = read(rank, true, null);
                 check(n > 0, "Ранг " + rank + ". N нөлден үлкен болуы керек.");
                 const sum = vector(rank, n).reduce((a, b) => a + b, 0);
                 return [rank % 2 ? sum / n : sum];
@@ -69,7 +81,7 @@ function runTask(id, input) {
             output[0] = workers.flatMap(rank => vector(rank, 4, true));
             break;
         case 13: {
-            const n = read(0, true);
+            const n = read(0, true, null);
             check(n >= k - 1 && n < 10, "N саны K − 1 ≤ N < 10 шартын қанағаттандыруы керек.");
             const values = vector(0, n);
             workers.forEach(rank => {
@@ -80,7 +92,7 @@ function runTask(id, input) {
         case 15: {
             const senders = [];
             workers.forEach(rank => {
-                const n = read(rank, true);
+                const n = read(rank, true, null);
                 check(n >= 0, "Ранг " + rank + ". N теріс сан болмауы керек.");
                 if (n) senders.push([...vector(rank, n), rank]);
             });
@@ -99,7 +111,7 @@ function runTask(id, input) {
             const addressed = Array(k).fill(null);
             ranks.slice(first).forEach(rank => {
                 const value = read(rank);
-                const dest = read(rank, true);
+                const dest = read(rank, true, null);
                 check(dest >= first && dest < k && addressed[dest] === null,
                       "Ранг " + rank + ". N сандары әртүрлі және мына аралықта болуы керек: " + first + "–" + (k - 1) + ".");
                 addressed[dest] = [value, rank];
@@ -115,7 +127,7 @@ function runTask(id, input) {
         }
         case 28:
             workers.forEach(rank => {
-                const flag = read(0, true);
+                const flag = read(0, true, null);
                 check(flag === 0 || flag === 1, "Әр (T, A) жұбында T саны 0 немесе 1 болуы керек.");
                 output[rank] = [read(0, flag === 0)];
             });
@@ -204,7 +216,7 @@ function runTask(id, input) {
             break;
         }
         case 83: {
-            const n = read(0, true);
+            const n = read(0, true, null);
             check(n > 1 && k % n === 0, "N саны 1-ден үлкен болуы және K саны N-ге қалдықсыз бөлінуі керек.");
             const width = k / n;
             perRank(rank => [Math.floor(rank / width), rank % width]);
@@ -229,10 +241,12 @@ function runTask(id, input) {
             break;
         }
         case 94: {
-            const [height, width] = vector(0, 2, true);
+            const height = read(0, true, null);
+            const width = read(0, true, null);
             check(height > 0 && width > 0 && height * width <= k, "M және N оң болуы және M × N ≤ K шарты орындалуы керек.");
             ranks.slice(0, height * width).forEach(rank => {
-                const [x, y] = vector(rank, 2, true);
+                const x = read(rank, true, () => randomInteger(0, height - 1));
+                const y = read(rank, true);
                 output[rank] = [x < 0 || x >= height ? -1 : x * width + ((y % width + width) % width)];
             });
             break;
@@ -255,39 +269,205 @@ function runTask(id, input) {
     ranks.forEach(rank => {
         check(positions[rank] === rows[rank].length, "Ранг " + rank + ". Артық сандарды өшіріңіз.");
     });
-    return output;
+    return { output, input: rows.map(row => row.join(" ") || "—").join("\n") };
 }
 
-function formatResult(output) {
-    const lines = output.flatMap((values, rank) => {
-        if (values === null) return [];
-        const formatted = values.map(value => Number.isFinite(value) ? Number(value.toPrecision(12)) : value);
-        return [rank + ": " + formatted.join(" ")];
-    });
-    return lines.length ? lines.join("\n") : "Бұл мысалда ешбір процесс сан шығармайды.";
-}
-
-document.querySelectorAll(".runner").forEach(form => {
-    const input = form.querySelector("textarea");
-    const output = form.querySelector("output");
-    const id = Number(form.dataset.task);
-    function show() {
-        try {
-            output.textContent = formatResult(runTask(id, input.value));
-            output.classList.remove("error");
-        } catch (error) {
-            output.textContent = error.message;
-            output.classList.add("error");
-        }
+function randomizedExample(id, seed, previous) {
+    if (id === 83) {
+        const grids = [[2, 2], [2, 3], [2, 4], [3, 2], [3, 3], [4, 2]];
+        const examples = grids.map(([height, width]) => [height, ...Array(height * width - 1).fill("—")].join("\n"));
+        const choices = examples.filter(example => example !== previous);
+        return solveTask(id, choices[randomInteger(0, choices.length - 1)]);
     }
-    form.addEventListener("submit", event => {
-        event.preventDefault();
-        show();
-    });
-    form.addEventListener("reset", () => queueMicrotask(show));
-    show();
-});
+    return solveTask(id, seed, true);
+}
 
+function practiceElement(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+}
+
+function resultRows(output) {
+    return output.map((values, rank) => ({
+        rank,
+        text: values?.map(value => Number.isFinite(value) ? Number(value.toPrecision(12)) : value).join(" ") ?? ""
+    }));
+}
+
+function terminalText(rows) {
+    return rows.filter(row => row.text).map(row => `${row.rank}: ${row.text}`).join("\n") ||
+        "Бұл мысалда ешбір процесс сан шығармайды.";
+}
+
+function resultTable(rows) {
+    const table = practiceElement("table", undefined, "practice-table");
+    const head = table.createTHead().insertRow();
+    for (const label of ["Ранг", "Нәтиже"]) {
+        const cell = practiceElement("th", label);
+        cell.scope = "col";
+        head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const row of rows) {
+        const line = body.insertRow();
+        const rank = practiceElement("th", row.rank);
+        rank.scope = "row";
+        line.append(rank, practiceElement("td", row.text || "—"));
+    }
+    return table;
+}
+
+function printPractice(task, details, result) {
+    document.querySelector(".practice-print")?.remove();
+    const report = practiceElement("article", undefined, "practice-print");
+    report.append(practiceElement("h1", `MPIBegin${task.id} · ${task.title}`));
+    for (const heading of details.querySelectorAll(".task-body > h3")) {
+        const paragraph = heading.nextElementSibling;
+        if (paragraph?.tagName === "P") report.append(heading.cloneNode(true), paragraph.cloneNode(true));
+    }
+    report.append(
+        practiceElement("h2", "Кіріс деректері"),
+        practiceElement("pre", result.input),
+        practiceElement("h2", "Нәтиже кестесі"),
+        resultTable(result.rows),
+        practiceElement("h2", "Терминал"),
+        practiceElement("pre", terminalText(result.rows))
+    );
+    const title = document.title;
+    document.body.append(report);
+    document.body.classList.add("printing-practice");
+    document.title = `MPIBegin${task.id}`;
+    window.addEventListener("afterprint", () => {
+        report.remove();
+        document.body.classList.remove("printing-practice");
+        document.title = title;
+    }, { once: true });
+    window.print();
+}
+
+function initializePractice(tasks) {
+    const anchor = document.querySelector(".course-facts, .module .module-head");
+    if (!anchor) return;
+
+    const key = "mpi-practice-complete:";
+    const completed = new Set();
+    const panel = practiceElement("section", undefined, "practice-progress");
+    const heading = practiceElement("h2", "Оқу барысы");
+    heading.id = "practice-progress-title";
+    panel.setAttribute("aria-labelledby", heading.id);
+    const count = practiceElement("p", "", "practice-count");
+    count.id = "practice-progress-count";
+    count.setAttribute("role", "status");
+    const progress = practiceElement("progress");
+    progress.max = tasks.length;
+    progress.setAttribute("aria-labelledby", heading.id);
+    progress.setAttribute("aria-describedby", count.id);
+    panel.append(heading, count, progress);
+    anchor.after(panel);
+
+    function refreshProgress() {
+        for (const task of tasks) {
+            try {
+                if (localStorage.getItem(key + task.id)) completed.add(task.id);
+            } catch {
+                // Continue tracking in this page when browser storage is unavailable.
+            }
+            document.getElementById("task-" + task.id)?.classList.toggle("practice-completed", completed.has(task.id));
+        }
+        progress.value = completed.size;
+        count.textContent = `${completed.size} / ${tasks.length} тапсырма орындалды · ${Math.round(completed.size / tasks.length * 100)}%`;
+    }
+    function complete(id) {
+        completed.add(id);
+        try {
+            localStorage.setItem(key + id, "1");
+        } catch {
+            // The in-memory count remains available for this page.
+        }
+        refreshProgress();
+    }
+    window.addEventListener("pageshow", refreshProgress);
+    window.addEventListener("storage", event => {
+        if (event.key === null || event.key.startsWith(key)) {
+            if (event.newValue === null) {
+                if (event.key === null) completed.clear();
+                else completed.delete(event.key.slice(key.length));
+            }
+            refreshProgress();
+        }
+    });
+    refreshProgress();
+
+    document.querySelectorAll(".runner[data-task]").forEach(form => {
+        const task = tasks.find(item => item.id === form.dataset.task);
+        if (!task) return;
+        const id = Number(task.id);
+        const input = form.querySelector("textarea");
+        const output = form.querySelector("output");
+        const details = form.closest(".task");
+        const seed = input.defaultValue;
+        const table = practiceElement("section", undefined, "practice-result");
+        const terminalLabel = form.querySelector(`label[for="${output.id}"]`);
+        terminalLabel.textContent = "Терминал";
+        terminalLabel.before(table);
+        const random = practiceElement("button", "Кездейсоқ мысал");
+        random.type = "button";
+        const pdf = practiceElement("button", "PDF сақтау");
+        pdf.type = "button";
+        form.querySelector(".actions").append(random, pdf);
+        let lastResult;
+
+        function showResult(result) {
+            const rows = resultRows(result.output);
+            lastResult = { input: input.value, rows };
+            table.replaceChildren(practiceElement("h4", "Нәтиже кестесі"), resultTable(rows));
+            table.hidden = false;
+            output.textContent = terminalText(rows);
+            output.classList.remove("error");
+            pdf.disabled = false;
+        }
+        function invalidate(message, error = false) {
+            lastResult = null;
+            table.hidden = true;
+            output.textContent = message;
+            output.classList.toggle("error", error);
+            pdf.disabled = true;
+        }
+        function show() {
+            try {
+                showResult(solveTask(id, input.value));
+                return true;
+            } catch (error) {
+                invalidate(error.message, true);
+                return false;
+            }
+        }
+        function showRandom() {
+            try {
+                const result = randomizedExample(id, seed, input.value);
+                input.value = result.input;
+                showResult(result);
+            } catch {
+                input.value = seed;
+                show();
+            }
+        }
+
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+            if (show()) complete(task.id);
+        });
+        form.addEventListener("reset", () => queueMicrotask(show));
+        input.addEventListener("input", () => invalidate("Нәтижені жаңарту үшін «Іске қосу» түймесін басыңыз."));
+        random.addEventListener("click", showRandom);
+        pdf.addEventListener("click", () => {
+            if (lastResult) printPractice(task, details, lastResult);
+        });
+        showRandom();
+    });
+}
 
 let timer;
 const feedback = document.querySelector("#feedback");
@@ -593,6 +773,7 @@ const courseTasks = [
     "module": "module-5"
   }
 ];
+initializePractice(courseTasks);
 const search = document.getElementById("task-search");
 const searchResults = document.getElementById("search-results");
 
