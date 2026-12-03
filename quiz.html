@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="MPI практикумының бес модулі бойынша тест.">
 <title>Тест өту · MPI практикумы</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=learning-2">
 </head>
 <body>
 <a class="skip" href="#course">Негізгі мазмұнға өту</a>
@@ -36,8 +36,12 @@
 <main class="wrap quiz-page" id="course">
   <div class="page-heading"><a href="index.html">Басты бет</a></div>
   <h1 id="quiz-title" tabindex="-1">MPI тесті</h1>
-  <p>Бес модуль бойынша біліміңізді тексеріңіз. Әр сұраққа бір жауап таңдаңыз.</p>
+  <p data-kk="Бес модуль бойынша біліміңізді тексеріңіз. Әр сұраққа бір жауап таңдаңыз." data-ru="Проверьте знания по пяти модулям. Выберите один ответ на каждый вопрос.">Бес модуль бойынша біліміңізді тексеріңіз. Әр сұраққа бір жауап таңдаңыз.</p>
   <noscript><p>Тестті өту үшін браузерде JavaScript қосыңыз.</p></noscript>
+  <div class="learning-filter"><label><span data-kk="Тест модулі" data-ru="Модуль теста">Тест модулі</span><select id="quiz-module">
+    <option value="" data-kk="Барлық модульдер" data-ru="Все модули">Барлық модульдер</option>
+    <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+  </select></label></div>
   <form id="quiz-form" hidden>
     <label class="quiz-progress" for="quiz-progress">
       <span id="quiz-progress-text"></span>
@@ -62,7 +66,10 @@
   <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Сұрағыңыз</label><input id="chat-input" maxlength="200" required placeholder="Сұрағыңызды жазыңыз"><button type="submit">Жіберу</button></form>
 </dialog>
 <div id="feedback" role="status"></div>
-<script src="app.js" defer></script>
-<script src="quiz.js" defer></script>
+<script src="preferences.js?v=learning-2" defer></script>
+<script src="translations.js?v=learning-2" defer></script>
+<script src="practice-tools.js?v=learning-2" defer></script>
+<script src="app.js?v=learning-2" defer></script>
+<script src="quiz.js?v=learning-2" defer></script>
 </body>
 </html>

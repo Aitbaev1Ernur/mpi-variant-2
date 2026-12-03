@@ -298,14 +298,14 @@ function resultRows(output) {
 
 function terminalText(rows) {
     return rows.filter(row => row.text).map(row => `${row.rank}: ${row.text}`).join("\n") ||
-        "Бұл мысалда ешбір процесс сан шығармайды.";
+        mpiText("Бұл мысалда ешбір процесс сан шығармайды.", "В этом примере ни один процесс не выдаёт результат.");
 }
 
 function resultTable(rows) {
     const table = practiceElement("table", undefined, "practice-table");
     const head = table.createTHead().insertRow();
-    for (const label of ["Ранг", "Нәтиже"]) {
-        const cell = practiceElement("th", label);
+    for (const [kk, ru] of [["Ранг", "Ранг"], ["Нәтиже", "Результат"]]) {
+        const cell = mpiLabel(practiceElement("th"), kk, ru);
         cell.scope = "col";
         head.append(cell);
     }
@@ -319,39 +319,52 @@ function resultTable(rows) {
     return table;
 }
 
-function printPractice(task, details, result) {
+function printPractice(items, metadata, title) {
     document.querySelector(".practice-print")?.remove();
-    const report = practiceElement("article", undefined, "practice-print");
-    report.append(practiceElement("h1", `MPIBegin${task.id} · ${task.title}`));
-    for (const heading of details.querySelectorAll(".task-body > h3")) {
-        const paragraph = heading.nextElementSibling;
-        if (paragraph?.tagName === "P") report.append(heading.cloneNode(true), paragraph.cloneNode(true));
+    const printout = practiceElement("article", undefined, "practice-print");
+    printout.append(practiceElement("h1", title));
+    for (const [key, kk, ru] of [
+        ["student", "Студент", "Студент"], ["group", "Топ", "Группа"], ["teacher", "Оқытушы", "Преподаватель"]
+    ]) {
+        if (metadata[key]?.trim()) printout.append(practiceElement("p", `${mpiText(kk, ru)}: ${metadata[key].trim()}`));
     }
-    report.append(
-        practiceElement("h2", "Кіріс деректері"),
-        practiceElement("pre", result.input),
-        practiceElement("h2", "Нәтиже кестесі"),
-        resultTable(result.rows),
-        practiceElement("h2", "Терминал"),
-        practiceElement("pre", terminalText(result.rows))
-    );
-    const title = document.title;
-    document.body.append(report);
+    for (const { task, result, code, example } of items) {
+        const section = practiceElement("section", undefined, "mpi-print-task");
+        const translated = window.mpiTaskTranslation?.(task.id);
+        section.append(practiceElement("h2", `MPIBegin${task.id} · ${mpiText(task.title, translated?.title || task.title)}`));
+        const taskBody = document.querySelector(`#task-${task.id} .task-body`);
+        if (taskBody) {
+            for (const subheading of taskBody.querySelectorAll(":scope > h3")) {
+                const paragraph = subheading.nextElementSibling;
+                if (paragraph?.tagName === "P") section.append(subheading.cloneNode(true), paragraph.cloneNode(true));
+            }
+        }
+        if (example) section.append(practiceElement("p", mpiText("Мысал деректері", "Данные примера")));
+        section.append(practiceElement("h3", mpiText("Кіріс деректері", "Входные данные")),
+            practiceElement("pre", result.input), practiceElement("h3", mpiText("Нәтиже кестесі", "Таблица результатов")),
+            resultTable(result.rows), practiceElement("h3", "Терминал"), practiceElement("pre", terminalText(result.rows)));
+        if (code) section.append(practiceElement("h3", mpiText("C тіліндегі код", "Код на C")), practiceElement("pre", code));
+        printout.append(section);
+    }
+    const previousTitle = document.title;
+    document.body.append(printout);
     document.body.classList.add("printing-practice");
-    document.title = `MPIBegin${task.id}`;
+    document.title = title;
     window.addEventListener("afterprint", () => {
-        report.remove();
+        printout.remove();
         document.body.classList.remove("printing-practice");
-        document.title = title;
+        document.title = previousTitle;
     }, { once: true });
     window.print();
 }
 
 function initializePractice(tasks) {
-    const anchor = document.querySelector(".course-facts, .module .module-head");
+    const anchor = document.querySelector(".course-facts, .module .module-head, .learning-title");
     if (!anchor) return;
 
     const key = "mpi-practice-complete:";
+    const runKey = "mpi-practice-input:";
+    const openReport = document.querySelector(".runner[data-task]") ? createReportDialog() : null;
     const completed = new Set();
     const panel = practiceElement("section", undefined, "practice-progress");
     const heading = practiceElement("h2", "Оқу барысы");
@@ -377,18 +390,37 @@ function initializePractice(tasks) {
             document.getElementById("task-" + task.id)?.classList.toggle("practice-completed", completed.has(task.id));
         }
         progress.value = completed.size;
-        count.textContent = `${completed.size} / ${tasks.length} тапсырма орындалды · ${Math.round(completed.size / tasks.length * 100)}%`;
+        count.textContent = `${completed.size} / ${tasks.length} ${mpiText("тапсырма орындалды", "задач выполнено")} · ${Math.round(completed.size / tasks.length * 100)}%`;
+        for (const card of document.querySelectorAll(".module-card")) {
+            const module = card.getAttribute("href")?.split(".")[0];
+            const list = tasks.filter(task => task.module === module);
+            if (!list.length) continue;
+            const done = list.filter(task => completed.has(task.id)).length;
+            let bar = card.querySelector("progress");
+            if (!bar) {
+                bar = practiceElement("progress");
+                bar.setAttribute("aria-label", mpiText("Модульдің орындалуы", "Прогресс модуля"));
+                card.append(bar);
+            }
+            bar.max = list.length;
+            bar.value = done;
+            card.querySelector("small").textContent = `${done} / ${list.length} ${mpiText("орындалды", "выполнено")}`;
+        }
+        document.dispatchEvent(new Event("mpi-progress-change"));
     }
-    function complete(id) {
-        completed.add(id);
+    function complete(id, mark = true) {
+        if (mark) completed.add(id);
+        else completed.delete(id);
         try {
-            localStorage.setItem(key + id, "1");
+            if (mark) localStorage.setItem(key + id, "1");
+            else localStorage.removeItem(key + id);
         } catch {
             // The in-memory count remains available for this page.
         }
         refreshProgress();
     }
     window.addEventListener("pageshow", refreshProgress);
+    document.addEventListener("mpi-preference-change", refreshProgress);
     window.addEventListener("storage", event => {
         if (event.key === null || event.key.startsWith(key)) {
             if (event.newValue === null) {
@@ -412,41 +444,78 @@ function initializePractice(tasks) {
         const terminalLabel = form.querySelector(`label[for="${output.id}"]`);
         terminalLabel.textContent = "Терминал";
         terminalLabel.before(table);
-        const random = practiceElement("button", "Кездейсоқ мысал");
-        random.type = "button";
-        const pdf = practiceElement("button", "PDF сақтау");
-        pdf.type = "button";
-        form.querySelector(".actions").append(random, pdf);
+        const random = mpiLabel(practiceElement("button"), "Кездейсоқ мысал", "Случайный пример");
+        const pdf = mpiLabel(practiceElement("button"), "PDF сақтау", "Сохранить PDF");
+        const copy = mpiLabel(practiceElement("button"), "Нәтижені көшіру", "Копировать результат");
+        const mark = practiceElement("button");
+        const modeBar = practiceElement("div", undefined, "actions mpi-view");
+        const viewButtons = [
+            [mpiLabel(practiceElement("button"), "Кесте", "Таблица"), "table"],
+            [mpiLabel(practiceElement("button"), "Терминал", "Терминал"), "terminal"],
+            [mpiLabel(practiceElement("button"), "Екеуі де", "Оба вида"), "both"]
+        ];
+        let mode = "both";
         let lastResult;
+        function refreshView() {
+            table.hidden = !lastResult || mode === "terminal";
+            terminalLabel.hidden = !!lastResult && mode === "table";
+            output.hidden = terminalLabel.hidden;
+            viewButtons.forEach(([button, value]) => button.setAttribute("aria-pressed", String(value === mode)));
+        }
+        for (const [button, value] of viewButtons) {
+            button.type = "button";
+            button.addEventListener("click", () => { mode = value; refreshView(); });
+            modeBar.append(button);
+        }
+        function refreshMark() {
+            const done = completed.has(task.id);
+            mark.setAttribute("aria-pressed", String(done));
+            mpiLabel(mark, ...(done ? ["Орындалды ✓", "Выполнено ✓"] : ["Орындалды деп белгілеу", "Отметить выполненной"]));
+            mark.disabled = !done && !lastResult;
+        }
+        [random, pdf, copy, mark].forEach(button => { button.type = "button"; });
+        form.querySelector(".actions").append(random, pdf, copy, mark);
+        table.before(modeBar);
+
+        const trace = setupTrace(form, task);
+        const editor = setupRankEditor(form, input, id, showRandom);
+        appendTaskNavigation(details, task, tasks);
+        document.addEventListener("mpi-progress-change", refreshMark);
 
         function showResult(result) {
             const rows = resultRows(result.output);
             lastResult = { input: input.value, rows };
-            table.replaceChildren(practiceElement("h4", "Нәтиже кестесі"), resultTable(rows));
-            table.hidden = false;
+            table.replaceChildren(mpiLabel(practiceElement("h4"), "Нәтиже кестесі", "Таблица результатов"), resultTable(rows));
             output.textContent = terminalText(rows);
             output.classList.remove("error");
-            pdf.disabled = false;
+            pdf.disabled = copy.disabled = false;
+            refreshView();
+            refreshMark();
+            editor.refresh(input.value);
+            trace(lastResult);
         }
         function invalidate(message, error = false) {
             lastResult = null;
-            table.hidden = true;
             output.textContent = message;
             output.classList.toggle("error", error);
-            pdf.disabled = true;
+            pdf.disabled = copy.disabled = true;
+            refreshView();
+            refreshMark();
+            trace(null);
         }
         function show() {
             try {
                 showResult(solveTask(id, input.value));
                 return true;
             } catch (error) {
-                invalidate(error.message, true);
+                invalidate(mpiText(error.message, translatePracticeError(error.message)), true);
                 return false;
             }
         }
-        function showRandom() {
+        function showRandom(k) {
             try {
-                const result = randomizedExample(id, seed, input.value);
+                const count = Number.isInteger(k) ? k : editor.current();
+                const result = count ? exampleForProcesses(id, count) : randomizedExample(id, seed, input.value);
                 input.value = result.input;
                 showResult(result);
             } catch {
@@ -457,13 +526,63 @@ function initializePractice(tasks) {
 
         form.addEventListener("submit", event => {
             event.preventDefault();
-            if (show()) complete(task.id);
+            if (show()) {
+                try { localStorage.setItem(runKey + task.id, input.value); } catch { /* optional storage */ }
+                complete(task.id);
+            }
         });
         form.addEventListener("reset", () => queueMicrotask(show));
-        input.addEventListener("input", () => invalidate("Нәтижені жаңарту үшін «Іске қосу» түймесін басыңыз."));
-        random.addEventListener("click", showRandom);
+        input.addEventListener("input", () => {
+            editor.refresh(input.value, false);
+            try {
+                solveTask(id, input.value);
+                invalidate(mpiText("Деректер жарамды. Нәтижені алу үшін «Іске қосу» түймесін басыңыз.", "Данные корректны. Нажмите «Выполнить», чтобы получить результат."));
+            } catch (error) {
+                invalidate(mpiText(error.message, translatePracticeError(error.message)), true);
+            }
+        });
+        random.addEventListener("click", () => showRandom());
+        mark.addEventListener("click", () => complete(task.id, !completed.has(task.id)));
+        copy.addEventListener("click", async () => {
+            if (!lastResult) return;
+            try {
+                await navigator.clipboard.writeText(terminalText(lastResult.rows));
+                report(mpiText("Нәтиже көшірілді.", "Результат скопирован."));
+            } catch {
+                mode = "both";
+                refreshView();
+                const range = document.createRange();
+                range.selectNodeContents(output);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                report(mpiText("Мәтін таңдалды. Ctrl+C арқылы көшіріңіз.", "Текст выделен. Скопируйте его клавишами Ctrl+C."));
+            }
+        });
         pdf.addEventListener("click", () => {
-            if (lastResult) printPractice(task, details, lastResult);
+            if (!lastResult) return;
+            const current = lastResult;
+            openReport(async (metadata, close) => {
+                const list = metadata.scope === "module" ? tasks.filter(item => item.module === task.module) : [task];
+                const items = await Promise.all(list.map(async item => {
+                    let result = current;
+                    let example = false;
+                    if (item !== task) {
+                        let saved;
+                        try { saved = localStorage.getItem(runKey + item.id); } catch { /* optional storage */ }
+                        let calculation;
+                        try { if (saved) calculation = solveTask(Number(item.id), saved); } catch { /* use the seed */ }
+                        example = !calculation;
+                        calculation ||= solveTask(Number(item.id), item.input);
+                        result = { input: calculation.input, rows: resultRows(calculation.output) };
+                    }
+                    return { task: item, result, example, code: metadata.code ? await sourceCode(item.id) : "" };
+                }));
+                close();
+                printPractice(items, metadata, metadata.scope === "module"
+                    ? mpiText(`MPI · ${task.module.slice(-1)}-модуль`, `MPI · Модуль ${task.module.slice(-1)}`)
+                    : `MPIBegin${task.id}`);
+            });
         });
         showRandom();
     });
@@ -785,7 +904,7 @@ function findTasks(query) {
     const words = normalize(query).split(" ").filter(Boolean);
     if (!words.length) return [];
     return courseTasks.filter(task => {
-        const text = normalize("MPIBegin" + task.id + " " + task.id + " " + task.title);
+        const text = normalize("MPIBegin" + task.id + " " + task.id + " " + task.title + " " + (window.mpiTaskTranslation?.(task.id)?.title || ""));
         return words.every(word => /^\d+$/.test(word) ? task.id === word : text.includes(word));
     });
 }
@@ -1157,3 +1276,5 @@ chatForm.addEventListener("submit", event => {
     ask(chatInput.value);
     chatInput.value = "";
 });
+
+initializeLearningPages(courseTasks, mpiFunctions);

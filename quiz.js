@@ -73,6 +73,18 @@ const questions = [
     }
 ];
 
+const russian = [
+    ["Какая функция запускает среду MPI?", "MPI_Init запускает среду, а MPI_Finalize завершает её работу."],
+    ["Каковы ранги четырёх процессов в MPI_COMM_WORLD?", "В коммуникаторе из K процессов ранги идут от 0 до K − 1."],
+    ["Какой ранг источника указать в MPI_Recv, чтобы принять сообщение от любого процесса?", "MPI_ANY_SOURCE допускает любого отправителя. MPI_ANY_TAG допускает любой тег."],
+    ["Какая функция определяет статус сообщения до его получения?", "MPI_Probe возвращает статус, а MPI_Get_count определяет число элементов по этому статусу."],
+    ["Каков результат MPI_MIN для массивов [2, 7] и [4, 3]?", "Минимум в первой позиции равен двум, а во второй трём."],
+    ["Какая функция возвращает итог редукции всем участникам коммуникатора?", "MPI_Allreduce возвращает общий результат редукции каждому участнику."],
+    ["Какая коллективная операция собирает данные всех процессов у корневого процесса?", "MPI_Gather собирает данные у корня, а MPI_Allgather раздаёт результаты всем."],
+    ["Какая функция делит процессы по признаку и создаёт отдельный коммуникатор для каждой группы?", "MPI_Comm_split объединяет процессы с одинаковым значением color."],
+    ["Какая функция находит координаты процесса по рангу в декартовой решётке?", "MPI_Cart_coords преобразует ранг в координаты. MPI_Cart_rank выполняет обратное преобразование."],
+    ["Куда ведёт шаг вправо из последнего столбца периодической решётки из трёх столбцов?", "Периодический размер замыкается, поэтому после последней ячейки идёт первая.", ["Во второй столбец", "В третий столбец", "За пределы решётки", "В первый столбец"]]
+];
 const form = document.getElementById("quiz-form");
 const questionList = document.getElementById("quiz-questions");
 const progress = document.getElementById("quiz-progress");
@@ -80,86 +92,106 @@ const progressText = document.getElementById("quiz-progress-text");
 const results = document.getElementById("quiz-results");
 const scoreHeading = document.getElementById("quiz-score");
 const review = document.getElementById("quiz-review");
+const moduleFilter = document.getElementById("quiz-module");
+const choice = new Map();
+let reviewing = false;
+const selectedQuestions = () => questions.map((question, index) => ({ ...question, index }))
+    .filter(question => !moduleFilter.value || String(question.module) === moduleFilter.value);
+const promptFor = question => mpiText(question.prompt, russian[question.index][0]);
+const explanationFor = question => mpiText(question.explanation, russian[question.index][1]);
+const optionFor = (question, index) => mpiText(question.options[index], russian[question.index][2]?.[index] || question.options[index]);
 
-questions.forEach((question, index) => {
-    const fieldset = document.createElement("fieldset");
-    fieldset.className = "quiz-question";
-
-    const legend = document.createElement("legend");
-    legend.textContent = `${index + 1}. ${question.prompt}`;
-    fieldset.append(legend);
-
-    question.options.forEach((option, optionIndex) => {
-        const label = document.createElement("label");
-        label.className = "quiz-option";
-
-        const input = document.createElement("input");
-        input.type = "radio";
-        input.name = `question-${index}`;
-        input.value = optionIndex;
-        input.required = true;
-        label.append(input, option);
-        fieldset.append(label);
-    });
-
-    questionList.append(fieldset);
-});
-
-function updateProgress() {
-    const answered = questionList.querySelectorAll("input:checked").length;
-    progress.value = answered;
-    progressText.textContent = `Жауап берілді: ${answered} / ${questions.length}`;
+function feedbackFor(question, selected) {
+    const correct = selected === question.correct;
+    const expected = optionFor(question, question.correct);
+    const chosen = optionFor(question, selected);
+    return correct ? mpiText(`Дұрыс: ${expected}`, `Верно: ${expected}`) :
+        mpiText(`Сіздің жауабыңыз: ${chosen}. Дұрыс жауап: ${expected}.`, `Ваш ответ: ${chosen}. Правильный ответ: ${expected}.`);
 }
 
-progress.max = questions.length;
-updateProgress();
-form.hidden = false;
-form.addEventListener("change", updateProgress);
-window.addEventListener("pageshow", updateProgress);
+function renderProgress() {
+    const list = selectedQuestions();
+    const answered = list.filter(question => choice.has(question.index)).length;
+    const score = list.filter(question => choice.get(question.index) === question.correct).length;
+    progress.max = list.length;
+    progress.value = answered;
+    progressText.textContent = mpiText(`Жауап берілді: ${answered} / ${list.length} · Дұрыс: ${score}`, `Отвечено: ${answered} / ${list.length} · Верно: ${score}`);
+}
 
-form.addEventListener("submit", event => {
-    event.preventDefault();
-    const answers = new FormData(form);
-    let score = 0;
+function renderQuestions() {
+    questionList.replaceChildren();
+    for (const [position, question] of selectedQuestions().entries()) {
+        const selected = choice.get(question.index);
+        const fieldset = practiceElement("fieldset", undefined, "quiz-question");
+        fieldset.append(practiceElement("legend", `${position + 1}. ${promptFor(question)}`));
+        const feedback = practiceElement("p");
+        feedback.setAttribute("aria-live", "polite");
+        question.options.forEach((_, optionIndex) => {
+            const input = practiceElement("input");
+            input.type = "radio";
+            input.name = `question-${question.index}`;
+            input.value = optionIndex;
+            input.required = true;
+            input.checked = selected === optionIndex;
+            input.addEventListener("change", () => {
+                choice.set(question.index, optionIndex);
+                feedback.className = optionIndex === question.correct ? "quiz-correct" : "quiz-incorrect";
+                feedback.textContent = feedbackFor(question, optionIndex) + " " + explanationFor(question);
+                renderProgress();
+            });
+            const label = practiceElement("label", undefined, "quiz-option");
+            label.append(input, optionFor(question, optionIndex));
+            fieldset.append(label);
+        });
+        if (selected !== undefined) {
+            feedback.className = selected === question.correct ? "quiz-correct" : "quiz-incorrect";
+            feedback.textContent = feedbackFor(question, selected) + " " + explanationFor(question);
+        }
+        fieldset.append(feedback);
+        questionList.append(fieldset);
+    }
+    renderProgress();
+}
 
+function renderReview() {
+    const list = selectedQuestions();
+    const score = list.filter(question => choice.get(question.index) === question.correct).length;
     review.replaceChildren();
-    questions.forEach((question, index) => {
-        const selected = Number(answers.get(`question-${index}`));
-        const correct = selected === question.correct;
-        if (correct) score += 1;
-
-        const item = document.createElement("li");
-        const title = document.createElement("h4");
-        title.textContent = question.prompt;
-
-        const feedback = document.createElement("p");
-        feedback.className = correct ? "quiz-correct" : "quiz-incorrect";
-        feedback.textContent = correct
-            ? `Дұрыс: ${question.options[selected]}`
-            : `Сіздің жауабыңыз: ${question.options[selected]}. Дұрыс жауап: ${question.options[question.correct]}.`;
-
-        const explanation = document.createElement("p");
-        explanation.textContent = question.explanation;
-
-        const link = document.createElement("a");
+    for (const question of list) {
+        const answer = choice.get(question.index);
+        const item = practiceElement("li");
+        const link = practiceElement("a", mpiText(`${question.module}-модульдің теориясы`, `Теория модуля ${question.module}`));
         link.href = `module-${question.module}.html#theory-${question.module}`;
-        link.textContent = `${question.module}-модульдің теориясы`;
-
-        item.append(title, feedback, explanation, link);
+        item.append(practiceElement("h4", promptFor(question)), practiceElement("p", feedbackFor(question, answer),
+            answer === question.correct ? "quiz-correct" : "quiz-incorrect"), practiceElement("p", explanationFor(question)), link);
         review.append(item);
-    });
+    }
+    const percentage = Math.round(score / list.length * 100);
+    scoreHeading.textContent = mpiText(`Нәтиже: ${score} / ${list.length} дұрыс (${percentage}%)`, `Результат: ${score} / ${list.length} верно (${percentage}%)`);
+}
 
-    const percentage = Math.round(score / questions.length * 100);
-    scoreHeading.textContent = `Нәтиже: ${score} / ${questions.length} дұрыс (${percentage}%)`;
-    form.hidden = true;
-    results.hidden = false;
-    scoreHeading.focus();
-});
-
-document.getElementById("quiz-retry").addEventListener("click", () => {
-    form.reset();
-    updateProgress();
+moduleFilter.addEventListener("change", () => {
+    reviewing = false;
     results.hidden = true;
     form.hidden = false;
+    renderQuestions();
+});
+form.addEventListener("submit", event => {
+    event.preventDefault();
+    reviewing = true;
+    form.hidden = true;
+    results.hidden = false;
+    renderReview();
+    scoreHeading.focus();
+});
+document.getElementById("quiz-retry").addEventListener("click", () => {
+    selectedQuestions().forEach(question => choice.delete(question.index));
+    reviewing = false;
+    results.hidden = true;
+    form.hidden = false;
+    renderQuestions();
     document.getElementById("quiz-title").focus();
 });
+document.addEventListener("mpi-preference-change", () => reviewing ? renderReview() : renderQuestions());
+renderQuestions();
+form.hidden = false;

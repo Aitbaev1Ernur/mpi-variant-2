@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MPI негіздері мен функциялары.">
+<title>MPI анықтамалығы · MPI практикумы</title>
+<link rel="stylesheet" href="styles.css?v=learning-2">
+</head>
+<body>
+<a class="skip" href="#course">Негізгі мазмұнға өту</a>
+<div class="platform">
+<aside class="sidebar">
+  <a class="brand" href="index.html"><img class="atu-logo" src="atu-logo.jpg" alt="Алматы технологиялық университеті" width="500" height="300"><span>MPI практикумы<small>Оқу платформасы</small></span></a>
+  <nav class="course-nav" aria-label="Оқу модульдері">
+    <span class="nav-label">Оқу бағдарламасы</span>
+    <a href="module-1.html"><span>01</span> Параллель орындау</a>
+    <a href="module-2.html"><span>02</span> Хабарлама алмасу</a>
+    <a href="module-3.html"><span>03</span> Редукция және дерек түрлері</a>
+    <a href="module-4.html"><span>04</span> Ұжымдық операциялар</a>
+    <a href="module-5.html"><span>05</span> Виртуалды топологиялар</a>
+    <a href="quiz.html"><span aria-hidden="true">✓</span> Тест өту</a>
+    <a class="nav-code" href="code.html"><span aria-hidden="true">&lt;/&gt;</span> Бастапқы код</a>
+  </nav>
+  <button class="sidebar-help" type="button" data-chat-open><span aria-hidden="true">?</span> MPI көмекшісі</button>
+</aside>
+<div class="workspace">
+<header class="topbar"><div class="wrap topbar-inner"><a class="mobile-brand" href="index.html"><img class="atu-logo" src="atu-logo.jpg" alt="Алматы технологиялық университеті" width="500" height="300"></a>
+  <a href="#course" class="top-title">Параллель бағдарламалау <span>/</span> Практикум</a>
+  <a class="demo-entry" href="demo.html">Демо кіру</a><div class="search-box">
+    <label class="sr-only" for="task-search">Тапсырма іздеу</label>
+    <input id="task-search" type="search" placeholder="Тапсырма іздеу" autocomplete="off" aria-controls="search-results" aria-expanded="false">
+    <div id="search-results" class="search-results" hidden></div>
+  </div>
+</div></header>
+<main class="wrap" id="course">
+<h1 class="learning-title" data-kk="MPI анықтамалығы" data-ru="Справочник MPI">MPI анықтамалығы</h1>
+<section class="learning-panel" aria-labelledby="mpi-overview">
+  <h2 id="mpi-overview" data-kk="MPI бағдарламасының құрылымы" data-ru="Структура программы MPI">MPI бағдарламасының құрылымы</h2>
+  <p data-kk="MPI_Init шақырғаннан кейін әр процесс өз рангін және коммуникатордағы процестер санын алады. Барлық байланыс аяқталған соң MPI_Finalize шақырылады." data-ru="После MPI_Init каждый процесс узнаёт свой ранг и размер коммуникатора. В конце обмена вызывается MPI_Finalize.">MPI_Init шақырғаннан кейін әр процесс өз рангін және коммуникатордағы процестер санын алады. Барлық байланыс аяқталған соң MPI_Finalize шақырылады.</p>
+  <pre><code>#include &lt;mpi.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(int argc, char **argv) {
+    int rank, size;
+    MPI_Init(&amp;argc, &amp;argv);
+    MPI_Comm_rank(MPI_COMM_WORLD, &amp;rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &amp;size);
+    printf("%d / %d\n", rank, size);
+    MPI_Finalize();
+    return 0;
+}</code></pre>
+  <p><a class="task-link" href="quiz.html" data-kk="Өзін-өзі тексеру тесті" data-ru="Тест для самопроверки">Өзін-өзі тексеру тесті</a></p>
+</section>
+<section class="learning-panel" aria-labelledby="mpi-functions-title">
+  <h2 id="mpi-functions-title" data-kk="MPI функциялары" data-ru="Функции MPI">MPI функциялары</h2>
+  <div class="learning-filter"><label><span data-kk="Функцияны іздеу" data-ru="Найти функцию">Функцияны іздеу</span><input id="mpi-function-query" type="search" placeholder="MPI_Send"></label></div>
+  <div id="mpi-reference-list"></div>
+</section>
+</main>
+</div></div>
+<button class="chat-launch" type="button" data-chat-open aria-controls="chat-dialog"><span aria-hidden="true">?</span> Көмекші</button>
+<dialog id="chat-dialog" aria-labelledby="chat-title">
+  <div class="chat-header"><div><h2 id="chat-title">MPI көмекшісі</h2><p>Практикум бойынша сұрақтар</p></div><button type="button" id="chat-close" aria-label="Чатты жабу">×</button></div>
+  <div class="chat-log" id="chat-log" role="log" aria-live="polite"><p class="message bot">Сәлем! MPI туралы немесе тапсырманы қалай орындау керегі жайлы сұраңыз.</p></div>
+  <div class="chat-prompts" aria-label="Дайын сұрақтар"><button type="button">MPI деген не?</button><button type="button">Тапсырманы қалай іске қосамын?</button><button type="button">Код қайда?</button></div>
+  <form class="chat-form" id="chat-form"><label class="sr-only" for="chat-input">Сұрағыңыз</label><input id="chat-input" maxlength="200" required placeholder="Сұрағыңызды жазыңыз"><button type="submit">Жіберу</button></form>
+</dialog>
+<div id="feedback" role="status"></div>
+<script src="preferences.js?v=learning-2" defer></script>
+<script src="translations.js?v=learning-2" defer></script>
+<script src="practice-tools.js?v=learning-2" defer></script>
+<script src="app.js?v=learning-2" defer></script>
+</body>
+</html>
